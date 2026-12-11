@@ -1139,6 +1139,18 @@ html.ios-safari-web .topbar #notifyBadge{z-index:33;}
 .expense-sub-grid .cat .nm{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:1.15;font-weight:750;}
 .expense-sub-empty{grid-column:1/-1;align-self:center;padding:12px 4px;text-align:center;color:var(--ink3);font-size:13px;}
 </style>
+<style>
+.wallet-addon{margin:12px 0;padding:14px;border:1px solid var(--line);background:var(--card);border-radius:16px;color:var(--ink);overflow-wrap:anywhere}
+.wallet-addon h2{font-size:16px;margin:0 0 8px}
+.wallet-addon p,.wallet-addon li{font-size:12px;line-height:1.5;margin:6px 0;color:var(--ink2)}
+.wallet-addon summary{cursor:pointer;font-size:13px;font-weight:650;margin:8px 0}
+.wallet-addon ul{margin:4px 0;padding-left:18px}
+.wallet-addon .wallet-warning{color:#a85614}
+.wallet-forecast-main{font-size:21px;font-weight:800;font-family:var(--num)}
+.wallet-csv .set-row{width:100%;justify-content:center;margin:6px 0}
+.wallet-csv li span,.wallet-addon li span{color:var(--ink3)}
+.wallet-csv details ul{max-height:240px;overflow:auto}
+</style>
 </head>
 <body>
 
@@ -1161,6 +1173,7 @@ html.ios-safari-web .topbar #notifyBadge{z-index:33;}
     </div>
     <div id="lifeCard" style="display:none"></div>
     <div id="budgetPulse" style="display:none"></div>
+    <div id="walletForecast"></div>
     <div id="installmentPulse" style="display:none"></div>
     <div id="loanPulse" style="display:none"></div>
     <div id="flexibleSums" style="display:none"></div>
@@ -1340,6 +1353,7 @@ html.ios-safari-web .topbar #notifyBadge{z-index:33;}
       <button class="set-row" onclick="shareBackup(false)"><span>💾 匯出完整備份 (JSON)</span><span class="set-val">›</span></button>
       <button class="set-row" onclick="shareBackup(true)"><span>🔒 加密匯出（需密碼）</span><span class="set-val">›</span></button>
       <button class="set-row" onclick="document.getElementById('importFile').click()"><span>📥 匯入備份還原</span><span class="set-val">›</span></button>
+      <button class="set-row" id="walletUndoRestore" onclick="undoWalletRestore()" hidden><span>↩ 還原至上次覆蓋前</span><span class="set-val">›</span></button>
       <input type="file" id="importFile" accept=".json,.wmoze,application/json" style="display:none">
       <div class="set-sec">其他</div>
       <button class="set-row danger" onclick="resetData()"><span>♻️ 重設為範例資料</span></button>
@@ -1868,7 +1882,7 @@ function deleteFlexibleSum(id){const index=flexibleSums.findIndex(x=>x.id===id);
 
 /* overview */
 const esc=s=>String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-function renderOverview(){const nwv=netWorth();checkRemind();renderLifeCard();renderBudgetPulse();renderInstallmentPulse();renderLoanPulse();renderFlexibleSums();if($('#acctDetailSheet').classList.contains('open')&&adId){const _a=accounts.find(x=>x.id===adId);if(_a)renderAcctDetail();else closeAcctDetail();}
+function renderOverview(){renderWalletForecast();const nwv=netWorth();checkRemind();renderLifeCard();renderBudgetPulse();renderInstallmentPulse();renderLoanPulse();renderFlexibleSums();if($('#acctDetailSheet').classList.contains('open')&&adId){const _a=accounts.find(x=>x.id===adId);if(_a)renderAcctDetail();else closeAcctDetail();}
  $('#nwBig').textContent=hAbbr(nwv);$('#nwBig').classList.toggle('neg',nwv<0);$('#nwAsset').textContent=hAbbr(totalAsset());$('#nwLiab').textContent=hAbbr(totalLiab());
  const now=new Date(),w='日一二三四五六'[now.getDay()];$('#todayLabel').textContent=`${now.getFullYear()}/${pad2(now.getMonth()+1)}/${pad2(now.getDate())} 週${w}`;
  document.querySelectorAll('#rangeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.r===chartMode));buildChart();
@@ -2591,7 +2605,192 @@ function createCardPayment(a,cycle,from,auto=false,amountOverride=null){const st
 function postDueCardBills(){let posted=0,changed=false;accounts.filter(a=>a.group==='信用卡'&&a.ccPayMode==='auto'&&a.ccPayAcct).forEach(a=>{const cycle=previousCardCycle(a);if(new Date()>=cycle.dueDate&&createCardPayment(a,cycle,a.ccPayAcct,true)){posted++;changed=true;}});if(changed)persist();return posted;}
 function cardDateLabel(d){return(d.getMonth()+1)+'/'+d.getDate();}
 function cardCycleNet(a,cycle,until=new Date()){return cardStatementAmount(a,{...cycle,close:new Date(Math.min(cycle.close.getTime(),until.getTime()+1))});}
-function renderCardBill(){const a=accounts.find(x=>x.id===cardBillId);if(!a||a.group!=='信用卡')return;const dueCycle=previousCardCycle(a),openCycle=cardCycle(a),dueAmount=cardStatementAmount(a,dueCycle),openAmount=cardStatementAmount(a,openCycle),payment=cardPaymentFor(a,dueCycle),payers=accounts.filter(x=>x.id!==a.id),sym=ccyInfo(a.ccy||'TWD').s,period=cardDateLabel(dueCycle.start)+' ～ '+cardDateLabel(new Date(dueCycle.close.getTime()-1));$('#cardBillTitle').textContent=a.n+'｜信用卡帳單';$('#cardBillBody').innerHTML=`<div style="background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px;margin-bottom:14px"><div style="font-size:12px;color:var(--ink3)">上一期帳單 ${period}｜繳款截止 ${cardDateLabel(dueCycle.dueDate)}</div><div style="display:flex;justify-content:space-between;align-items:end;margin-top:8px"><span style="font-size:13px;color:var(--ink2)">${payment?'已繳清':'應繳總額'}</span><b style="font-family:var(--num);font-size:25px;color:${payment?'var(--income)':'var(--expense)'}">${sym}${fmtN(dueAmount)}</b></div>${payment?`<div style="font-size:12px;color:var(--income);margin-top:6px">✓ ${cardDateLabel(new Date(payment.date))} 已由 ${accounts.find(x=>x.id===payment.acct)?.n||'帳戶'} 繳款</div>`:''}</div><div style="background:var(--bg2);border-radius:14px;padding:12px 14px;margin-bottom:14px;display:flex;justify-content:space-between"><span style="font-size:13px;color:var(--ink2)">本期累計（${cardDateLabel(openCycle.start)} 起）</span><b style="font-family:var(--num)">${sym}${fmtN(openAmount)}</b></div>${!payment&&dueAmount?`<div class="field"><label>繳款帳戶</label><select id="cbPayAcct">${payers.map(x=>`<option value="${x.id}" ${x.id===a.ccPayAcct?'selected':''}>${x.n}</option>`).join('')}</select></div><div class="field"><label>本次實際扣款金額</label><input id="cbPayAmt" inputmode="numeric" value="${dueAmount}"><p class="hint">可在扣款當天依銀行通知調整金額；這次調整只影響本期繳款，不會修改定期、分期或貸款設定。</p></div><button class="save-btn" onclick="payCardBill()">確認本期繳款</button>`:'<p class="hint">此期沒有待繳帳單。一般刷卡與分期會自動匯總至對應帳單週期。</p>'}<button class="set-row" style="margin-top:10px;justify-content:center" onclick="configureCardAutopay()">${a.ccPayMode==='auto'?'調整自動繳款':'設定自動／手動繳款'}</button>`;}
+function renderCardBill(){const a=accounts.find(x=>x.id===cardBillId);if(!a||a.group!=='信用卡')return;const dueCycle=previousCardCycle(a),openCycle=cardCycle(a),dueAmount=cardStatementAmount(a,dueCycle),openAmount=cardStatementAmount(a,openCycle),payment=cardPaymentFor(a,dueCycle),payers=accounts.filter(x=>x.id!==a.id),sym=ccyInfo(a.ccy||'TWD').s,period=cardDateLabel(dueCycle.start)+' ～ '+cardDateLabel(new Date(dueCycle.close.getTime()-1));$('#cardBillTitle').textContent=a.n+'｜信用卡帳單';$('#cardBillBody').innerHTML=`<div style="background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px;margin-bottom:14px"><div style="font-size:12px;color:var(--ink3)">上一期帳單 ${period}｜繳款截止 ${cardDateLabel(dueCycle.dueDate)}</div><div style="display:flex;justify-content:space-between;align-items:end;margin-top:8px"><span style="font-size:13px;color:var(--ink2)">${payment?'已繳清':'應繳總額'}</span><b style="font-family:var(--num);font-size:25px;color:${payment?'var(--income)':'var(--expense)'}">${sym}${fmtN(dueAmount)}</b></div>${payment?`<div style="font-size:12px;color:var(--income);margin-top:6px">✓ ${cardDateLabel(new Date(payment.date))} 已由 ${accounts.find(x=>x.id===payment.acct)?.n||'帳戶'} 繳款</div>`:''}</div><div style="background:var(--bg2);border-radius:14px;padding:12px 14px;margin-bottom:14px;display:flex;justify-content:space-between"><span style="font-size:13px;color:var(--ink2)">本期累計（${cardDateLabel(openCycle.start)} 起）</span><b style="font-family:var(--num)">${sym}${fmtN(openAmount)}</b></div>${!payment&&dueAmount?`<div class="field"><label>繳款帳戶</label><select id="cbPayAcct">${payers.map(x=>`<option value="${x.id}" ${x.id===a.ccPayAcct?'selected':''}>${x.n}</option>`).join('')}</select></div><div class="field"><label>本次實際扣款金額</label><input id="cbPayAmt" inputmode="numeric" value="${dueAmount}"><p class="hint">可在扣款當天依銀行通知調整金額；這次調整只影響本期繳款，不會修改定期、分期或貸款設定。</p></div><button class="save-btn" onclick="payCardBill()">確認本期繳款</button>`:'<p class="hint">此期沒有待繳帳單。一般刷卡與分期會自動匯總至對應帳單週期。</p>'}<button class="set-row" style="margin-top:10px;justify-content:center" onclick="configureCardAutopay()">${a.ccPayMode==='auto'?'調整自動繳款':'設定自動／手動繳款'}</button>${walletCsvBlock}`;}
+
+const cashFlowGroups=new Set(['現金','銀行','電子支付']);
+function walletForecast(now=new Date()){
+ const today=new Date(now.getFullYear(),now.getMonth(),now.getDate()),end=new Date(today);end.setDate(end.getDate()+30);
+ const book=new Map(accounts.map(a=>[a.id,a])),cash=a=>Boolean(a&&cashFlowGroups.has(a.group));
+ const missing=new Set(),warnings=new Set(),items=[],cardPlans=new Map();
+ const rate=a=>{const c=a?.ccy||'TWD',v=c==='TWD'?1:Number(fxRates[c]);if(!(v>0&&Number.isFinite(v))){missing.add(c);return null;}return v;};
+ const amt=(v,a)=>{if(!v)return 0;const x=rate(a);return x===null?0:Number(v)*x;};
+ const dateOnly=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+ const add=(date,value,kind,label)=>{if(!Number.isFinite(value)||!value||!Number.isFinite(+date)||date>=end)return;items.push({date:date<today?today:dateOnly(date),overdue:date<today,value,kind,label});};
+ const opening=accounts.filter(cash).reduce((n,a)=>n+amt(Number(a.bal)||0,a),0);
+ if(accounts.some(a=>!cash(a)&&a.group!=='信用卡'&&a.group!=='投資'))warnings.add('自訂分組未計入可動用餘額');
+ const queued=plannedTransactions.filter(p=>!plannedPosted(p)&&new Date(p.date)<end);
+ const cardBoundary=new Map();
+ for(const p of queued){
+  const a=book.get(p.acct),b=book.get(p.to),d=new Date(p.date),v=Number(p.amt);
+  if(!Number.isFinite(+d)||!Number.isFinite(v)||v<=0)continue;
+  if(!a||(p.type==='transfer'&&!b)){warnings.add('有待入帳項目未指定有效帳戶');continue;}
+  if(a.group==='信用卡'&&(p.type==='expense'||p.type==='income')){
+   const key=a.id+':'+cardCycle(a,d).key;
+   cardPlans.set(key,(cardPlans.get(key)||0)+(p.type==='expense'?v:-v));continue;
+  }
+  if(p.type==='transfer'&&cash(a)&&b?.group==='信用卡'){
+   if((a.ccy||'TWD')!==(b.ccy||'TWD')&&p.toAmt==null){warnings.add('有信用卡繳款跨幣別但缺少轉入金額，未計入');continue;}
+   if(!cardBoundary.has(b.id))cardBoundary.set(b.id,[]);
+   cardBoundary.get(b.id).push({d,credit:Number(p.toAmt??v)});
+  }
+  if(p.type==='transfer'&&cash(a)&&cash(b)&&(a.ccy||'TWD')!==(b.ccy||'TWD')&&p.toAmt==null){warnings.add('有跨幣別轉帳缺少轉入金額，未計入');continue;}
+  if(p.type==='expense'&&cash(a)&&/(信用卡|卡費|卡款|刷卡帳單)/.test(String(p.note||'')+' '+(CATMAP[p.cat]?.n||'')))warnings.add('有卡費以一般支出排程記錄，可能與預估帳單重複；請改用轉帳至對應信用卡');
+  const delta=p.type==='transfer'?((cash(a)?-amt(v+(Number(p.fee)||0),a):0)+(cash(b)?amt(Number(p.toAmt??v),b):0)):cash(a)?amt(p.type==='income'?v:-v,a):0;
+  add(d,delta,'planned',p.note||'預計交易');
+ }
+ for(const a of accounts.filter(a=>a.group==='信用卡')){
+  const prior=previousCardCycle(a,today),current=cardCycle(a,today);
+  for(const [cycle,closed] of [[prior,true],[current,false],[cardCycle(a,current.close),false]]){
+   if(cycle.dueDate>=end)continue;
+   const payment=cardPaymentFor(a,cycle);
+   let total=cardStatementAmount(a,cycle);
+   const checked=closed&&a.ccRecon?.cycle===cycle.key&&Number.isFinite(Number(a.ccRecon.amount));
+   if(checked)total=Number(a.ccRecon.amount);
+   const estimated=checked?0:(cardPlans.get(a.id+':'+cycle.key)||0);
+   const paid=payment?Number(payment.toAmt??payment.amt)||0:0;
+   total=Math.max(0,total+estimated-paid);
+   if(!total)continue;
+   const credits=(cardBoundary.get(a.id)||[]).filter(x=>x.d>=cycle.close&&x.d<end&&(closed?x.d<current.close:x.d<cardCycle(a,cycle.close).close));
+   if(credits.length){total=Math.max(0,total-credits.reduce((sum,x)=>sum+x.credit,0));warnings.add('已依日期抵銷排程內的信用卡轉帳，請核對實際繳款日');}
+   if(!cash(book.get(a.ccPayAcct)))warnings.add('未指定可動用繳款帳戶的卡費，仍在總額先預留');
+   if(closed&&!checked)warnings.add('已結帳卡費按帳本估算，可能與銀行帳單不同');
+   add(cycle.dueDate,-amt(total,a),checked?'verified':closed?'closed':'planned',a.n+' 卡費');
+  }
+ }
+ const bucket=new Map(),tot={verified:0,closed:0,expense:0,income:0};
+ for(const x of items){
+  const key=dayKey(x.date);if(!bucket.has(key))bucket.set(key,{date:x.date,expense:0,income:0,items:[]});const row=bucket.get(key);
+  row.items.push(x);if(x.value<0){row.expense-=x.value;tot[x.kind==='planned'?'expense':x.kind]-=x.value;}else{row.income+=x.value;tot.income+=x.value;}
+ }
+ let rem=opening, low=opening, first=opening<0?today:null;
+ const rows=[...bucket.values()].sort((a,b)=>a.date-b.date);
+ for(const row of rows){rem+=row.income-row.expense;row.rem=rem;if(rem<low)low=rem;if(!first&&rem<0)first=row.date;}
+ return {opening,rem,low,first,rows,tot,missing:[...missing],warnings:[...warnings],end};
+}
+function renderWalletForecast(){
+ const el=$('#walletForecast');if(!el)return;
+ const f=walletForecast(),n=v=>(v<0?'−':'')+'NT$'+fmtN(Math.abs(v)),fdate=d=>cardDateLabel(d);
+ const complete=!f.missing.length;
+ const lines=f.rows.map(x=>'<li><b>'+fdate(x.date)+'</b> '+x.items.map(i=>noticeEsc(i.label)+(i.overdue?'（逾期）':'')+' '+(i.value>0?'+':'')+n(i.value)).join('、')+'<br><span>日終 '+n(x.rem)+'</span></li>').join('');
+ el.innerHTML='<article class="wallet-addon"><h2>未來 30 天現金流</h2><div class="wallet-forecast-main">'+(complete?(f.rem<0?'預估缺口 '+n(Math.abs(f.rem)):'預估期末 '+n(f.rem)):'資料不全，暫不顯示預估餘額')+'</div><p>目前可動用 '+n(f.opening)+'｜預計流入 '+n(f.tot.income)+'</p><p>已核對卡費 '+n(f.tot.verified)+'｜已結帳（帳本）'+n(f.tot.closed)+'｜其餘預計流出 '+n(f.tot.expense)+'</p>'+(complete&&f.first?'<p class="wallet-warning">最早 '+fdate(f.first)+' 日終可能不足；最低 '+n(f.low)+'</p>':'')+(f.missing.length?'<p class="wallet-warning">缺少 '+noticeEsc(f.missing.join('、'))+' 匯率，相關金額未納入。</p>':'')+(f.warnings.length?'<p class="wallet-warning">'+noticeEsc(f.warnings.join('；'))+'</p>':'')+'<details><summary>查看每日明細與計算方式</summary><p>以現金、銀行、電子支付帳戶的帳本餘額起算；不含投資或尚未安排的消費。卡上消費按繳款日計，不在刷卡當天再扣一次。估算到 '+fdate(new Date(+f.end-1))+'，按日終計算，不代表當天扣款前一定有足夠餘額。</p>'+(lines?'<ul>'+lines+'</ul>':'<p>沒有已知的流入或流出排程。</p>')+'</details></article>';
+}
+function walletCsvParse(text,sep){
+ const out=[];let row=[],field='',quoted=false,closed=false;
+ const push=()=>{row.push(field.trim());field='';closed=false;};
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else{quoted=false;closed=true;}}else field+=c;continue;}
+  if(c===sep){push();continue;}
+  if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;push();if(row.some(Boolean))out.push(row);row=[];continue;}
+  if(c==='"'&&!field&&!closed){quoted=true;continue;}
+  if(closed&&!/\s/.test(c))throw Error('CSV 引號格式錯誤');
+  field+=c;
+ }
+ if(quoted)throw Error('CSV 引號未關閉');push();if(row.some(Boolean))out.push(row);return out;
+}
+function walletCsvDate(v){
+ const x=String(v).trim().replace(/^(中華)?民國\s*/,'');
+ const m=x.match(/^(\d{2,4})\s*[/.\-年]\s*(\d{1,2})\s*[/.\-月]\s*(\d{1,2})日?$/)||x.match(/^(\d{4})(\d{2})(\d{2})$/);
+ if(!m)return null;const y=Number(m[1])+(m[1].length<4?1911:0),mo=Number(m[2]),d=Number(m[3]),date=new Date(y,mo-1,d,12);
+ return date.getFullYear()===y&&date.getMonth()===mo-1&&date.getDate()===d?date:null;
+}
+function walletCsvAmount(v){
+ let x=String(v??'').trim().normalize('NFKC').replace(/^(?:TWD|NTD|NT\$|新臺幣|新台幣)\s*/i,'').replace(/\s/g,'');
+ if(/^\(.+\)$/.test(x))x='-'+x.slice(1,-1);
+ if(!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(x))return NaN;
+ const n=Number(x.replace(/,/g,''));return Math.abs(n)<=Number.MAX_SAFE_INTEGER/100?n:NaN;
+}
+function walletCsvHeader(row){
+ const names=row.map(s=>s.toLowerCase().replace(/[\s_\-（）()]/g,''));
+ const ix=(r)=>names.findIndex(n=>r.test(n));
+ const date=ix(/^(消費日[期]?|交易日[期]?|刷卡日[期]?|trans(?:action)?date|purchase date|date|日期)$/),posting=ix(/^(入帳日[期]?|請款日[期]?|postingdate|posteddate)$/);
+ const localAmt=ix(/^(新[台臺]幣金額|[台臺]幣金額|折合[台臺]幣(?:金額)?|新[台臺]幣|twdamount|amounttwd)$/);
+ const amt=localAmt>=0?localAmt:ix(/^(金額|交易金額|消費金額|入帳金額|amount)$/);
+ const desc=ix(/^(商店|商店名稱|店家|特約商店|消費說明|交易摘要|摘要|消費明細|交易說明|交易內容|交易明細|說明|項目|備註|description|merchant|memo)$/);
+ return {date:date<0?posting:date,posting:date<0&&posting>=0,amt,desc,type:ix(/^(類型|交易類別|交易類型|借貸別|type)$/),ccy:ix(/^(幣別|交易幣別|入帳幣別|currency)$/),twd:amt>=0&&/台幣|臺幣|twd/.test(names[amt])};
+}
+function walletReadCardRows(text){
+ text=text.replace(/^\uFEFF/,'');
+ let choice=null;
+ for(const sep of [',','\t',';']){
+  let records;try{records=walletCsvParse(text,sep);}catch(e){continue;}
+  const h=records.slice(0,15).findIndex(r=>{const x=walletCsvHeader(r);return x.date>=0&&x.amt>=0&&x.desc>=0;});
+  if(h>=0){choice={records,h,map:walletCsvHeader(records[h])};break;}
+ }
+ if(!choice)throw Error('找不到必要欄位：消費日期、商店／摘要、金額。請使用頁面下載的 CSV 範本整理。');
+ const {records,h,map}=choice,rows=[];let skipped=0;
+ for(const r of records.slice(h+1)){
+  const d=walletCsvDate(r[map.date]),desc=r[map.desc]||'',v=walletCsvAmount(r[map.amt]),kind=r[map.type]||'',ccy=(r[map.ccy]||'').toUpperCase();
+  if(!d||!desc||!Number.isFinite(v)||(!map.twd&&ccy&&!/^(TWD|NTD|NT\$|新[台臺]幣|[台臺]幣)$/.test(ccy))){skipped++;continue;}
+  const note=kind+' '+desc;
+  const payment=/(信用卡繳款|自動扣繳|自動轉帳繳款|繳款入帳|已收到款項|payment received|thank you|^繳款\s)/i.test(note.trim());
+  const refund=!payment&&(v<0||/(退刷|退款|刷退|沖銷|refund|reversal)/i.test(note));
+  if(!v){skipped++;continue;}
+  rows.push({date:d,desc,amount:Math.abs(v),refund,payment});
+ }
+ if(!rows.length)throw Error('沒有可比較的台幣交易；請確認幣別、日期和金額。');
+ return {rows,skipped,posting:map.posting};
+}
+function walletCivilDay(d){return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000;}
+function walletMatchCard(parsed,id){
+ const rows=parsed.rows.map(x=>({...x})),seen=new Map();
+ const norm=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}]/gu,'');
+ const cents=v=>Math.round(Number(v)*100);
+ const tx=transactions.filter(t=>t.acct===id&&['expense','income'].includes(t.type));
+ const by=new Map();
+ for(const t of tx){const key=t.type+':'+cents(t.amt);if(!by.has(key))by.set(key,[]);by.get(key).push(t);}
+ const start=Math.min(...rows.map(x=>+x.date)),last=Math.max(...rows.map(x=>+x.date)),firstDay=dayKey(new Date(start)),lastDay=dayKey(new Date(last));
+ const rangeStart=new Date(start),rangeEnd=new Date(last);rangeStart.setHours(0,0,0,0);rangeEnd.setHours(23,59,59,999);
+ const reserved=new Set(),candidateUse=new Map(),candidates=new Map();
+ for(const x of rows){
+  if(x.payment){x.status='繳款（不當消費比對）';continue;}
+  const key=[dayKey(x.date),cents(x.amount),x.refund,norm(x.desc)].join('|');seen.set(key,(seen.get(key)||0)+1);x.key=key;
+  const list=(by.get((x.refund?'income':'expense')+':'+cents(x.amount))||[]).filter(t=>Math.abs(walletCivilDay(new Date(t.date))-walletCivilDay(x.date))<=(parsed.posting?7:3));
+  const exact=list.filter(t=>dayKey(t.date)===dayKey(x.date)&&norm(t.note)&&norm(t.note)===norm(x.desc));
+  const chosen=exact.length?exact:list;candidates.set(x,{chosen,exact});
+  for(const t of chosen)candidateUse.set(t.id,(candidateUse.get(t.id)||0)+1);
+ }
+ for(const x of rows){
+  if(x.payment)continue;
+  const {chosen,exact}=candidates.get(x);
+  if(seen.get(x.key)>1){x.status='CSV 疑似重複，請核對';continue;}
+  if(chosen.length===1&&candidateUse.get(chosen[0].id)===1){
+   reserved.add(chosen[0].id);
+   x.status=exact.length?'疑似已入帳（日期／摘要／金額一致）':'疑似已入帳（日期接近／金額一致）';
+  }else if(chosen.length){x.status='有多筆可能相符，請核對';for(const t of chosen)reserved.add(t.id);}
+  else x.status=x.refund?'退款疑似未記':'疑似漏記';
+ }
+ const unpaired=tx.filter(t=>!reserved.has(t.id)&&new Date(t.date)>=rangeStart&&new Date(t.date)<=rangeEnd);
+ return {rows,unpaired,firstDay,lastDay};
+}
+let walletCsvRun=0;
+async function previewWalletCardCsv(input){
+ const file=input.files?.[0],id=cardBillId,out=$('#walletCsvResult'),run=++walletCsvRun;input.value='';
+ if(!file||!out)return;
+ out.textContent='';
+ try{
+  if(file.size>2097152)throw Error('CSV 超過 2 MB，請分月匯出再試');
+  const card=accounts.find(a=>a.id===id);if(!card||(card.ccy||'TWD')!=='TWD')throw Error('第一版僅支援台幣請款的信用卡');
+  const buf=await file.arrayBuffer();
+  let raw;try{raw=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){raw=new TextDecoder('big5',{fatal:true}).decode(buf);}
+  if(run!==walletCsvRun||cardBillId!==id||!out.isConnected)return;
+  const parsed=walletReadCardRows(raw);if(parsed.rows.length>2000)throw Error('單次最多 2,000 筆，請分期匯入');
+  drawWalletCsv(out,parsed,walletMatchCard(parsed,id));
+ }catch(e){if(run===walletCsvRun&&out.isConnected)out.textContent=e.message||'無法讀取 CSV';}
+}
+function drawWalletCsv(out,parsed,result){
+ const counts=new Map();for(const x of result.rows)counts.set(x.status,(counts.get(x.status)||0)+1);
+ const format=x=>Math.abs(x).toLocaleString('zh-TW',{minimumFractionDigits:0,maximumFractionDigits:2});
+ const line=(date,text,amount,status)=>'<li><b>'+noticeEsc(date)+'</b> '+noticeEsc(text)+'｜'+noticeEsc(amount)+'<br><span>'+noticeEsc(status)+'</span></li>';
+ const ledger=result.unpaired.map(t=>line(dayKey(t.date),t.note||'未填備註',(t.type==='income'?'+':'−')+'NT$'+format(t.amt),'帳本有、CSV 暫未配對'));
+ const rows=result.rows.map(x=>line(dayKey(x.date),x.desc,(x.refund?'+':'')+'NT$'+format(x.amount),(x.refund?'退款｜':'')+x.status));
+ out.innerHTML='<p><b>預覽 '+rows.length+' 筆</b>｜'+result.firstDay+' ～ '+result.lastDay+'</p><p>'+[...counts].map(([k,v])=>noticeEsc(k)+' '+v).join('、')+(parsed.skipped?'；跳過 '+parsed.skipped+' 列（非交易列或格式／幣別不符）':'')+'</p><p>以'+(parsed.posting?'入帳日（可差約 7 天）':'消費日（可差約 3 天）')+'和台幣請款金額比對。日期範圍內帳本未配對 '+ledger.length+' 筆，不等於多記。資料不會上傳或寫入帳本。</p><details open><summary>銀行 CSV 明細</summary><ul>'+rows.join('')+'</ul></details>'+(ledger.length?'<details><summary>帳本未配對明細</summary><ul>'+ledger.join('')+'</ul></details>':'');
+}
+function walletCardSample(){
+ download('信用卡對帳範本.csv','\uFEFF消費日期,商店,新台幣金額,交易類型\r\n2026/12/01,範例商店,120,消費\r\n2026/12/02,範例商店,-120,退款\r\n','text/csv;charset=utf-8');
+}
+const walletCsvBlock='<section class="wallet-addon wallet-csv"><h2>信用卡 CSV 對帳預覽</h2><p>台幣請款，需有消費日期（或入帳日）、商店／摘要、金額。退款可用負數或標記「退款」。不支援 PDF，也不會自動記帳。</p><button type="button" class="set-row" onclick="document.getElementById(\'walletCardCsv\').click()">選擇帳單 CSV 或下載後整理的檔案</button><button type="button" class="set-row" onclick="walletCardSample()">下載欄位範本</button><input type="file" id="walletCardCsv" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden onchange="previewWalletCardCsv(this)"><div id="walletCsvResult" aria-live="polite"></div></section>';
+
 function payCardBill(){const a=accounts.find(x=>x.id===cardBillId),from=$('#cbPayAcct')&&$('#cbPayAcct').value,amount=Math.round(parseFloat((($('#cbPayAmt')&&$('#cbPayAmt').value)||'').replace(/,/g,''))||0),cycle=a&&previousCardCycle(a);if(!amount){toast('請輸入實際扣款金額');return;}if(!a||!cycle||!createCardPayment(a,cycle,from,false,amount)){toast('沒有可建立的帳單繳款');return;}persist();renderCardBill();renderOverview();renderRecords();toast('信用卡帳單已繳款');}
 function configureCardAutopay(){const a=accounts.find(x=>x.id===cardBillId),payers=accounts.filter(x=>x.id!==a.id);if(!a)return;$('#cardBillBody').innerHTML=`<div class="field"><label>繳款模式</label><select id="ccPayMode"><option value="manual" ${a.ccPayMode!=='auto'?'selected':''}>手動繳款</option><option value="auto" ${a.ccPayMode==='auto'?'selected':''}>到期日自動全額繳清</option></select></div><div class="field"><label>自動／預設繳款帳戶</label><select id="ccPayAcct">${payers.map(x=>`<option value="${x.id}" ${x.id===a.ccPayAcct?'selected':''}>${x.n}</option>`).join('')}</select></div><p class="hint">自動模式會在繳款截止日，將該張卡上一期帳單的全部應繳金額一次轉帳繳清；所有一般消費與分期皆會包含在內。</p><button class="save-btn" onclick="saveCardAutopay()">儲存設定</button><button class="set-row" style="margin-top:10px;justify-content:center" onclick="renderCardBill()">‹ 返回帳單</button>`;}
 function saveCardAutopay(){const a=accounts.find(x=>x.id===cardBillId);if(!a)return;a.ccPayMode=$('#ccPayMode').value;a.ccPayAcct=$('#ccPayAcct').value;persist();const posted=postDueCardBills();renderCardBill();renderOverview();toast(posted?'已儲存並完成到期帳單扣款':'信用卡繳款設定已儲存');}
@@ -2618,39 +2817,94 @@ function toggleInstallmentAccountMenu(){const menu=$('#eipAcctMenu'),willOpen=me
 function chooseInstallmentAccount(id){const select=$('#eipAcct');if(!select)return;select.value=id;renderInstallmentAccountPicker();closeAllAccountMenus();}
 
 /* backup / export */
-function download(filename,content,mime){try{const blob=new Blob([content],{type:mime});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}catch(e){toast('此環境不支援下載，請於下載後的檔案中使用');}}
+function download(filename,content,mime){try{const blob=new Blob([content],{type:mime});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);return true;}catch(e){toast('此環境不支援下載');return false;}}
 function ab2b64(buf){let s='';const b=new Uint8Array(buf);const ch=0x8000;for(let i=0;i<b.length;i+=ch)s+=String.fromCharCode.apply(null,b.subarray(i,i+ch));return btoa(s);}
 function b642ab(b64){const s=atob(b64);const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a.buffer;}
 async function deriveKey(pw,salt){const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
 async function encryptText(plain,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await deriveKey(pw,salt);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(plain));return JSON.stringify({wmoze:1,v:1,salt:ab2b64(salt),iv:ab2b64(iv),ct:ab2b64(ct)});}
 async function decryptText(container,pw){const o=JSON.parse(container);const key=await deriveKey(pw,new Uint8Array(b642ab(o.salt)));const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(b642ab(o.iv))},key,b642ab(o.ct));return new TextDecoder().decode(pt);}
-async function shareFile(filename,content,mime){try{if(navigator.canShare){const file=new File([content],filename,{type:mime});if(navigator.canShare({files:[file]})){await navigator.share({files:[file],title:filename});return true;}}}catch(e){if(e&&e.name==='AbortError')return false;}download(filename,content,mime);return true;}
+async function shareFile(filename,content,mime){try{if(navigator.canShare){const file=new File([content],filename,{type:mime});if(navigator.canShare({files:[file]})){await navigator.share({files:[file],title:filename});return true;}}}catch(e){if(e&&e.name==='AbortError')return false;}return download(filename,content,mime);}
 async function shareBackup(encrypt){const data=JSON.stringify(snapshot(),null,2);
- if(!encrypt){await shareFile('wallet_備份_'+ymd()+'.json',data,'application/json');toast('已匯出完整備份');return;}
+ if(!encrypt){if(await shareFile('wallet_備份_'+ymd()+'.json',data,'application/json'))toast('已匯出完整備份');return;}
  const pw=prompt('設定備份密碼（匯入時需輸入相同密碼，請記牢，遺失無法復原）：');if(pw==null)return;if(!pw||pw.length<4){toast('密碼至少 4 個字');return;}
- try{const enc=await encryptText(data,pw);await shareFile('wallet_備份_'+ymd()+'.wmoze',enc,'application/octet-stream');toast('已加密匯出');}catch(e){toast('加密失敗');}}
+ try{const enc=await encryptText(data,pw);if(await shareFile('wallet_備份_'+ymd()+'.wmoze',enc,'application/octet-stream'))toast('已加密匯出');}catch(e){toast('加密失敗');}}
 function csvCell(v){v=v==null?'':String(v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 function exportCSV(){const head=['日期','類型','分類','帳戶','轉入帳戶','金額','備註'];const tl={expense:'支出',income:'收入',transfer:'轉帳'};
  const rows=[...transactions].sort((a,b)=>new Date(a.date)-new Date(b.date)).map(t=>{const d=new Date(t.date);const date=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());const cat=t.type==='transfer'?'':(CATMAP[t.cat]?CATMAP[t.cat].n:'');const acc=accounts.find(a=>a.id===t.acct),to=accounts.find(a=>a.id===t.to);return [date,tl[t.type]||'',cat,acc?acc.n:'',to?to.n:'',t.amt,t.note||''];});
  const csv='\uFEFF'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');download('wallet_明細_'+ymd()+'.csv',csv,'text/csv;charset=utf-8');toast('已匯出 '+rows.length+' 筆明細 CSV');}
-function snapshot(){return {app:'小錢包',version:8,expenseTaxonomyVersion:1,savedAt:dataStamp,exportedAt:new Date().toISOString(),accounts,transactions,budgets,groupOrder,collapsed,expenseGroups,expCats,incCats,recurrings,installments,goals,debts,aliases,trips,flexibleSums,fxRates,fxDate};}
-function applySnapshot(d){if(!d||!d.accounts||!d.transactions)throw 0;
- accounts=d.accounts;transactions=d.transactions;budgets=d.budgets||{};groupOrder=d.groupOrder||[...DEFGROUPS];collapsed=d.collapsed||[];expCats=d.expCats||DEF_EXP.map(c=>({...c}));incCats=d.incCats||DEF_INC.map(c=>({...c}));expenseGroups=Array.isArray(d.expenseGroups)?d.expenseGroups.map(g=>({...g})):EXPENSE_GROUP_DEFAULTS.map(g=>({...g}));normalizeExpenseTaxonomy(!d.expenseTaxonomyVersion);recurrings=d.recurrings||[];installments=d.installments||[];goals=d.goals||[];debts=d.debts||[];aliases=d.aliases||[];trips=d.trips||[];flexibleSums=Array.isArray(d.flexibleSums)?d.flexibleSums.filter(s=>s&&typeof s==='object').map(s=>({id:s.id||'fs'+rnd(),...s,accountIds:Array.isArray(s.accountIds)?s.accountIds:[]})):[];if(d.fxRates)fxRates=d.fxRates;if(d.fxDate)fxDate=d.fxDate;
+function snapshot(){return {app:'小錢包',version:9,expenseTaxonomyVersion:1,savedAt:dataStamp,exportedAt:new Date().toISOString(),accounts,transactions,budgets,groupOrder,collapsed,expenseGroups,expCats,incCats,recurrings,installments,goals,debts,aliases,trips,lastTrip,flexibleSums,fxRates,fxDate,manualPlannedTransactions,recurringOverrides};}
+function applySnapshot(d){validateWalletBackup(d);
+ accounts=d.accounts;transactions=d.transactions;budgets=d.budgets||{};groupOrder=d.groupOrder||[...DEFGROUPS];collapsed=d.collapsed||[];expCats=d.expCats||DEF_EXP.map(c=>({...c}));incCats=d.incCats||DEF_INC.map(c=>({...c}));expenseGroups=Array.isArray(d.expenseGroups)?d.expenseGroups.map(g=>({...g})):EXPENSE_GROUP_DEFAULTS.map(g=>({...g}));normalizeExpenseTaxonomy(!d.expenseTaxonomyVersion);recurrings=d.recurrings||[];installments=d.installments||[];goals=d.goals||[];debts=d.debts||[];aliases=d.aliases||[];trips=d.trips||[];lastTrip=Object.hasOwn(d,'lastTrip')?d.lastTrip:(trips.some(t=>t.id===lastTrip)?lastTrip:'');if(Object.hasOwn(d,'manualPlannedTransactions'))manualPlannedTransactions=d.manualPlannedTransactions;if(Object.hasOwn(d,'recurringOverrides'))recurringOverrides=d.recurringOverrides;flexibleSums=Array.isArray(d.flexibleSums)?d.flexibleSums.filter(s=>s&&typeof s==='object').map(s=>({id:s.id||'fs'+rnd(),...s,accountIds:Array.isArray(s.accountIds)?s.accountIds:[]})):[];if(d.fxRates)fxRates=d.fxRates;if(Object.hasOwn(d,'fxDate'))fxDate=d.fxDate;
  accounts.forEach(a=>{if(!a.ccy)a.ccy='TWD';if(!groupOrder.includes(a.group))groupOrder.push(a.group);});rebuildCatMap();
- Store.set('accounts',accounts);Store.set('transactions',transactions);Store.set('budgets',budgets);Store.set('collapsed',collapsed);Store.set('groupOrder',groupOrder);Store.set('expenseGroups',expenseGroups);Store.set('expenseTaxonomyVersion',1);Store.set('expCats',expCats);Store.set('incCats',incCats);Store.set('recurrings',recurrings);Store.set('installments',installments);Store.set('goals',goals);Store.set('debts',debts);Store.set('aliases',aliases);Store.set('trips',trips);Store.set('flexibleSums',flexibleSums);Store.set('fxRates',fxRates);Store.set('fxDate',fxDate);
- dataStamp=d.savedAt||Date.now();Store.set('dataStamp',dataStamp);}
+ Store.set('accounts',accounts);Store.set('transactions',transactions);Store.set('budgets',budgets);Store.set('collapsed',collapsed);Store.set('groupOrder',groupOrder);Store.set('expenseGroups',expenseGroups);Store.set('expenseTaxonomyVersion',1);Store.set('expCats',expCats);Store.set('incCats',incCats);Store.set('recurrings',recurrings);Store.set('installments',installments);Store.set('goals',goals);Store.set('debts',debts);Store.set('aliases',aliases);Store.set('trips',trips);Store.set('flexibleSums',flexibleSums);Store.set('fxRates',fxRates);Store.set('fxDate',fxDate);Store.set('lastTrip',lastTrip);Store.set('manualPlannedTransactions',manualPlannedTransactions);Store.set('recurringOverrides',recurringOverrides);
+ dataStamp=d.savedAt??Date.now();Store.set('dataStamp',dataStamp);refreshPlannedTransactions();}
+const WALLET_ROLLBACK='walletRollbackV1';
+const walletArrays=['accounts','transactions','expenseGroups','expCats','incCats','recurrings','installments','goals','debts','aliases','trips','flexibleSums','manualPlannedTransactions','recurringOverrides'];
+function validateWalletBackup(d){
+ const err=()=>new Error('備份格式不符，帳本未覆蓋');
+ const record=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ if(!record(d)||!Array.isArray(d.accounts)||!Array.isArray(d.transactions)||Number(d.version)>9)throw err();
+ for(const k of walletArrays){
+  if(!Object.hasOwn(d,k)){if(Number(d.version)>=9)throw err();continue;}
+  if(!Array.isArray(d[k])||d[k].some(x=>!record(x)))throw err();
+ }
+ for(const k of ['groupOrder','collapsed'])if(d[k]!=null&&(!Array.isArray(d[k])||d[k].some(x=>typeof x!=='string')))throw err();
+ for(const k of ['budgets','fxRates'])if(d[k]!=null&&!record(d[k]))throw err();
+ if(d.lastTrip!=null&&typeof d.lastTrip!=='string')throw err();
+ if(d.savedAt!=null&&(!Number.isSafeInteger(d.savedAt)||d.savedAt<0))throw err();
+ for(const k of ['accounts','transactions']){
+  const ids=d[k].map(x=>x.id);
+  if(ids.some(x=>typeof x!=='string'||!x)||new Set(ids).size!==ids.length)throw err();
+ }
+ return d;
+}
+function showWalletRollback(){const b=$('#walletUndoRestore');if(b){const ready=Boolean(Store.get(WALLET_ROLLBACK,null));b.hidden=!ready;b.style.display=ready?'':'none';}}
+function walletRestoreSummary(d,current){
+ const describe=(k,label)=>{const a=current[k].length;if(!Object.hasOwn(d,k))return label+'：保留本機 '+a+' 筆（舊備份未包含）';const compare=(xs,ys)=>{const ids=new Map(xs.map((x,i)=>[x.id??x.key??i,JSON.stringify(x)]));return ys.filter((x,i)=>ids.get(x.id??x.key??i)!==JSON.stringify(x)).length;};return label+'：'+a+' → '+d[k].length+' 筆（新增或內容不同 '+compare(current[k],d[k])+' 筆）';};
+ return [['accounts','帳戶'],['transactions','明細'],['manualPlannedTransactions','手動待入帳'],['recurringOverrides','循環交易單期調整']].map(args=>describe(...args)).join('\n');
+}
+function restoreWalletBackup(d,label){
+ validateWalletBackup(d);
+ const current=snapshot();
+ if(!confirm(label+'將覆蓋本機帳本：\n\n'+walletRestoreSummary(d,current)+'\n\n繼續前會先保存可撤銷副本。確定還原？'))return false;
+ const prev=JSON.stringify(current);
+ try{
+  localStorage.setItem(WALLET_ROLLBACK,prev);
+  if(localStorage.getItem(WALLET_ROLLBACK)!==prev)throw 0;
+ }catch(e){throw new Error('無法保存還原前副本，已取消覆蓋。請先匯出備份並檢查瀏覽器儲存空間');}
+ try{
+  applySnapshot(JSON.parse(JSON.stringify(d)));
+  const saved=snapshot();
+  for(const k of [...walletArrays,'groupOrder','collapsed','lastTrip','budgets','fxRates','fxDate']){
+   const expected=saved[k];
+   if(localStorage.getItem(k)!==JSON.stringify(expected))throw new Error('儲存空間不足，已停止還原；請保留還原前副本');
+  }
+ }catch(e){
+  try{applySnapshot(JSON.parse(prev));}catch(_){}
+  showWalletRollback();
+  throw new Error('無法完整儲存，請勿同步；可從「還原至上次覆蓋前」復原');
+ }
+ Store.set('gdBase',null);clearTimeout(gdTimer);
+ closeAll();go(document.querySelector('.tab.on')?.dataset.tab||'home');showWalletRollback();return true;
+}
+function undoWalletRestore(){
+ if(GD.busy)return toast('請等雲端同步結束再復原');
+ const prev=Store.get(WALLET_ROLLBACK,null);
+ if(!prev)return toast('沒有可用的還原前副本');
+ try{if(restoreWalletBackup(prev,'上次覆蓋前的副本'))toast('已復原本機帳本');}catch(e){toast(e.message||'無法復原');}
+}
 function exportBackup(){download('wallet_備份_'+ymd()+'.json',JSON.stringify(snapshot(),null,2),'application/json');toast('已匯出完整備份');}
 function importBackup(file){const r=new FileReader();r.onload=async()=>{const txt=r.result;let obj=null;
  try{obj=JSON.parse(txt);}catch(e){toast('檔案格式錯誤，無法還原');return;}
  if(obj&&obj.wmoze){const pw=prompt('請輸入此備份的密碼：');if(pw==null)return;try{obj=JSON.parse(await decryptText(txt,pw));}catch(e){toast('密碼錯誤或檔案毀損');return;}}
- try{applySnapshot(obj);closeAll();renderOverview();toast('已從備份還原');}catch(e){toast('檔案格式錯誤，無法還原');}};r.readAsText(file);}
-function resetData(){if(!confirm('確定清除所有資料並還原為範例？此動作無法復原。'))return;try{['accounts','transactions','budgets','collapsed','groupOrder','expenseGroups','expenseTaxonomyVersion','expCats','incCats','recurrings','installments','goals','debts','aliases','trips','flexibleSums','lastTrip','goals_seeded','seed_v3','dataStamp'].forEach(k=>localStorage.removeItem(k));}catch(e){}location.reload();}
+ try{if(GD.busy)throw new Error('請等雲端同步結束再還原');if(restoreWalletBackup(obj,'檔案備份'))toast('已從備份還原，可撤銷這次覆蓋');}catch(e){toast(e.message||'無法還原備份');}};r.onerror=()=>toast('無法讀取備份檔');r.readAsText(file);}
+function resetData(){if(!confirm('確定清除所有資料並還原為範例？此動作無法復原。'))return;try{['accounts','transactions','budgets','collapsed','groupOrder','expenseGroups','expenseTaxonomyVersion','expCats','incCats','recurrings','installments','goals','debts','aliases','trips','flexibleSums','manualPlannedTransactions','recurringOverrides','plannedTransactions','lastTrip','goals_seeded','seed_v3','dataStamp'].forEach(k=>localStorage.removeItem(k));}catch(e){}location.reload();}
 
 /* Google Drive sync */
-const GD={token:null,exp:0};let gdTimer=null;
+const GD={token:null,exp:0,busy:false,state:''};let gdTimer=null;
 const FILENAME='wallet_backup.json';
 function gClientId(){return (Store.get('gdClientId','')||'').trim();}
-function saveGdClientId(){Store.set('gdClientId',($('#gdClientId').value||'').trim());toast('已儲存 Client ID');renderGdRow();}
+function saveGdClientId(){const id=($('#gdClientId').value||'').trim();if(id!==gClientId()){GD.token=null;GD.exp=0;GD.state='';Store.set('gdBase',null);Store.set('gdLastSync',0);Store.set('gdConnected',false);}Store.set('gdClientId',id);toast('已儲存 Client ID');renderGdRow();}
 function gisLoaded(){return !!(window.google&&google.accounts&&google.accounts.oauth2);}
 function gRequestToken(interactive){return new Promise((resolve,reject)=>{if(!gisLoaded()){reject('gis');return;}const cid=gClientId();if(!cid){reject('cid');return;}
  const tc=google.accounts.oauth2.initTokenClient({client_id:cid,scope:'https://www.googleapis.com/auth/drive.appdata',
@@ -2658,30 +2912,73 @@ function gRequestToken(interactive){return new Promise((resolve,reject)=>{if(!gi
   error_callback:(err)=>reject(err)});
  tc.requestAccessToken({prompt:interactive?'':'none'});});}
 async function gToken(interactive){if(GD.token&&Date.now()<GD.exp-60000)return GD.token;return await gRequestToken(interactive);}
-async function gFindFile(token){const q=encodeURIComponent("name='"+FILENAME+"'");const r=await fetch('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,name,modifiedTime)&q='+q,{headers:{Authorization:'Bearer '+token}});const d=await r.json();return(d.files&&d.files[0])||null;}
-async function gDownload(token,id){const r=await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media',{headers:{Authorization:'Bearer '+token}});return await r.json();}
-async function gUpload(token,id,obj){const meta={name:FILENAME};if(!id)meta.parents=['appDataFolder'];const b='wlt'+Math.random().toString(36).slice(2);
+function gdCheck(r){if(!r.ok){const e=new Error('Drive HTTP '+r.status);e.http=r.status;throw e;}return r;}
+async function gFindFile(token){
+ const q=encodeURIComponent("name='"+FILENAME+"' and trashed=false");
+ const r=gdCheck(await fetch('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=2&fields=nextPageToken,files(id,name,version)&q='+q,{headers:{Authorization:'Bearer '+token}}));
+ const d=await r.json();if(!Array.isArray(d.files)||d.nextPageToken||d.files.length>1)throw new Error('multiple-or-invalid');
+ const f=d.files[0]||null;if(f&&(!f.id||!f.version))throw new Error('invalid-version');return f;
+}
+async function gDownload(token,id){
+ const r=gdCheck(await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?alt=media',{headers:{Authorization:'Bearer '+token}}));
+ return validateWalletBackup(await r.json());
+}
+async function gUpload(token,id,obj){
+ const meta={name:FILENAME};if(!id)meta.parents=['appDataFolder'];const b='wlt'+Math.random().toString(36).slice(2);
  const body='--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify(obj)+'\r\n--'+b+'--';
- const url=id?('https://www.googleapis.com/upload/drive/v3/files/'+id+'?uploadType=multipart'):'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
- await fetch(url,{method:id?'PATCH':'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'multipart/related; boundary='+b},body});}
-async function gdSync(interactive){if(!gClientId()){if(interactive)toast('請先貼上並儲存 Google Client ID');return;}
- try{const token=await gToken(interactive);const file=await gFindFile(token);let remote=null;if(file){try{remote=await gDownload(token,file.id);}catch(e){}}
-  const rs=(remote&&remote.savedAt)||0;
-  if(remote&&rs>dataStamp){applySnapshot(remote);renderOverview();toast('已從雲端更新資料');}
-  else{await gUpload(token,file?file.id:null,snapshot());if(interactive)toast('已同步到雲端');}
-  Store.set('gdConnected',true);Store.set('gdLastSync',Date.now());renderGdRow();
- }catch(e){if(interactive)toast('同步失敗：請確認已連結並完成授權');}}
-async function gdConnectToggle(){if(Store.get('gdConnected',false)){GD.token=null;GD.exp=0;Store.set('gdConnected',false);renderGdRow();toast('已解除連結（手機本機資料保留）');return;}
+ const url=(id?'https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(id):'https://www.googleapis.com/upload/drive/v3/files')+'?uploadType=multipart&fields=id,version';
+ const r=gdCheck(await fetch(url,{method:id?'PATCH':'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'multipart/related; boundary='+b},body}));
+ const out=await r.json();if(!out.id||!out.version||(id&&id!==out.id))throw new Error('upload-not-verified');return out;
+}
+function walletDataKey(d){const {savedAt,exportedAt,...data}=d;return JSON.stringify(data);}
+async function gdSync(interactive){
+ if(!gClientId()){if(interactive)toast('請先貼上並儲存 Google Client ID');return;}
+ if(GD.busy){if(interactive)toast('同步處理中');return;}
+ GD.busy=true;
+ const start=walletDataKey(snapshot());
+ const unchanged=()=>walletDataKey(snapshot())===start;
+ const stamp=(f,msg)=>{Store.set('gdBase',f);Store.set('gdLastSync',Date.now());GD.state='';if(interactive)toast(msg);};
+ try{
+  const token=await gToken(interactive),file=await gFindFile(token),base=Store.get('gdBase',null);
+  if(!file&&base){GD.state='找不到上次的雲端備份，未上傳';if(interactive)toast(GD.state);return;}
+  const remote=file?await gDownload(token,file.id):null;
+  if(GD.token!==token||!unchanged()){GD.state='同步期間本機有變動，未套用遠端資料';return;}
+  if(remote&&walletDataKey(remote)===start){stamp(file,'本機與雲端內容相同');return;}
+  if(file&&(!base||base.id!==file.id||String(base.version)!==String(file.version))){
+   GD.state='雲端與本機內容不同，已保留兩邊，請按「立即同步」確認';
+   if(interactive&&restoreWalletBackup(remote,'Google Drive 的備份')){
+    if(walletDataKey(snapshot())===walletDataKey(remote))stamp(file,'已從雲端還原，可撤銷這次覆蓋');
+    else{Store.set('gdBase',file);GD.state='已還原；本機保留舊備份未包含的資料，可再次同步';toast(GD.state);}
+   }
+   return;
+  }
+  const check=await gFindFile(token);
+  const sameFile=(a,b)=>!a&&!b||Boolean(a&&b&&a.id===b.id&&String(a.version)===String(b.version));
+  if(GD.token!==token||!unchanged()||!sameFile(file,check)){GD.state='同步期間資料有變動，未上傳，請重新同步';if(interactive)toast(GD.state);return;}
+  const outgoing=snapshot(),uploaded=await gUpload(token,file?.id,outgoing);
+  const verified=await gFindFile(token);
+  if(GD.token!==token||!sameFile(verified,uploaded))throw new Error('upload-not-verified');
+  if(walletDataKey(await gDownload(token,uploaded.id))!==walletDataKey(outgoing)||GD.token!==token)throw new Error('upload-not-verified');
+  stamp(uploaded,'已上傳並確認雲端備份');
+ }catch(e){
+  GD.state=e.http?'同步未完成（Google Drive '+e.http+'）':'同步未完成：請檢查網路、授權或雲端備份';
+  if(interactive)toast(GD.state);
+ }finally{
+  GD.busy=false;renderGdRow();
+  if(Store.get('gdAuto',false)&&!unchanged()&&!GD.state)gdAutoPush();
+ }
+}
+async function gdConnectToggle(){if(Store.get('gdConnected',false)){GD.token=null;GD.exp=0;GD.state='';Store.set('gdBase',null);Store.set('gdLastSync',0);Store.set('gdConnected',false);renderGdRow();toast('已解除連結（手機本機資料保留）');return;}
  if(!gClientId()){toast('請先貼上並儲存 Google Client ID');return;}if(!gisLoaded()){toast('Google 元件載入中，請稍候再試');return;}
  try{await gToken(true);Store.set('gdConnected',true);toast('已連結 Google Drive');renderGdRow();await gdSync(true);}catch(e){toast('連結失敗，請確認 Client ID 與授權網域');renderGdRow();}}
 function toggleGdAuto(){const v=!Store.get('gdAuto',false);Store.set('gdAuto',v);renderGdRow();toast(v?'已開啟自動同步':'已關閉自動同步');}
 function gdAutoPush(){if(!Store.get('gdAuto',false)||!Store.get('gdConnected',false))return;clearTimeout(gdTimer);gdTimer=setTimeout(()=>gdSync(false),2500);}
 function renderGdRow(){const el=$('#gdRow');if(!el)return;const conn=Store.get('gdConnected',false),last=Store.get('gdLastSync',0);
- el.innerHTML=conn?('狀態：已連結　'+(last?('上次同步 '+new Date(last).toLocaleString('zh-TW')):'尚未同步')):'狀態：未連結。資料會存在手機本機；連結後可備份/同步到你自己的 Google Drive（App 專屬隱藏資料夾）。';
+ showWalletRollback();el.textContent=conn?('狀態：已連結　'+(last?('上次同步 '+new Date(last).toLocaleString('zh-TW')):'尚未同步')+(GD.state?'　｜　'+GD.state:'')):'狀態：未連結。資料會存在手機本機；連結後可備份/同步到你自己的 Google Drive（App 專屬隱藏資料夾）。';
  const lbl=$('#gdConnectLbl');if(lbl)lbl.textContent=conn?'🔌 解除連結':'🔗 連結 Google Drive';
  const av=$('#gdAutoVal');if(av)av.textContent=Store.get('gdAuto',false)?'開':'關';
  const ci=$('#gdClientId');if(ci&&!ci.value)ci.value=gClientId();}
-function gdInitOnLoad(){if(!Store.get('gdConnected',false)||!gClientId())return;let n=0;const iv=setInterval(()=>{n++;if(gisLoaded()){clearInterval(iv);gdSync(false);}else if(n>25)clearInterval(iv);},300);}
+function gdInitOnLoad(){if(!Store.get('gdAuto',false)||!Store.get('gdConnected',false)||!gClientId())return;let n=0;const iv=setInterval(()=>{n++;if(gisLoaded()){clearInterval(iv);gdSync(false);}else if(n>25)clearInterval(iv);},300);}
 
 /* misc */
 let toastT;function toast(m){const el=$('#toast');el.textContent=m;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2200);}
