@@ -1313,6 +1313,7 @@ html.ios-safari-web .topbar #notifyBadge{z-index:33;}
       <button class="set-row" onclick="toggleTheme()"><span>🌗 版面風格</span><span class="set-val" id="setThemeVal">淺色 → 深色 → 墨綠</span></button>
       <button class="set-row" onclick="cycleIconStyle()"><span>🧩 分類圖示風格</span><span class="set-val" id="iconStyleVal"></span></button>
       <button class="set-row" onclick="applyAccountIllustrations(true)"><span>🖼️ 套用 Daily Life 帳戶插畫</span><span class="set-val">›</span></button>
+      <label class="set-row" for="walletForecastToggle"><span>主頁顯示未來 30 天現金流</span><input type="checkbox" role="switch" id="walletForecastToggle" onchange="toggleWalletForecast(this.checked)"></label>
       <p class="hint">圖示與外觀設定不會更動既有分類或交易資料。</p>
     </div>
     <div class="settings-page" data-settings-page="daily" hidden>
@@ -2541,7 +2542,7 @@ function deleteCat(){if(!catFormId||catFormId==='__list__')return;if(transaction
  if(catMgrType==='income')incCats=incCats.filter(c=>c.id!==catFormId);else expCats=expCats.filter(c=>c.id!==catFormId);delete budgets[catFormId];if(cur.cat===catFormId)cur.cat=expCats[0]?.id||'';persistCats();persist();rebuildCatMap();renderCatGridView();renderCatGrid();toast('細項已刪除');}
 /* settings */
 function iconStyleName(){return iconStyle==='emoji'?'Emoji':iconStyle==='daily'?'Daily Line':'Daily Life 插畫';}
-function openSet(){renderRecurList();renderFxRow();renderGdRow();renderRemindSet();renderLifeShareSet();renderFlexibleSumCount();const ac=$('#aliasCount');if(ac)ac.textContent=aliases.length?(aliases.length+' 條 ›'):'›';const tc=$('#tripCount');if(tc)tc.textContent=trips.length?(trips.length+' 趟 ›'):'›';const ic=$('#installmentCount');if(ic){const active=installments.filter(x=>x.active!==false).length;ic.textContent=active?active+' 筆進行中 ›':'›';}$('#setThemeVal').textContent='淺色 → 深色 → 墨綠';$('#iconStyleVal').textContent=iconStyleName();settingsBack();$('#setSheet').scrollTop=0;$('#setSheet').classList.add('open');syncMask();}
+function openSet(){const forecastToggle=$('#walletForecastToggle');if(forecastToggle)forecastToggle.checked=Store.get('showWalletForecast',true)!==false;renderRecurList();renderFxRow();renderGdRow();renderRemindSet();renderLifeShareSet();renderFlexibleSumCount();const ac=$('#aliasCount');if(ac)ac.textContent=aliases.length?(aliases.length+' 條 ›'):'›';const tc=$('#tripCount');if(tc)tc.textContent=trips.length?(trips.length+' 趟 ›'):'›';const ic=$('#installmentCount');if(ic){const active=installments.filter(x=>x.active!==false).length;ic.textContent=active?active+' 筆進行中 ›':'›';}$('#setThemeVal').textContent='淺色 → 深色 → 墨綠';$('#iconStyleVal').textContent=iconStyleName();settingsBack();$('#setSheet').scrollTop=0;$('#setSheet').classList.add('open');syncMask();}
 function openSettingsPage(key){const titles={appearance:'外觀',daily:'日常記帳',accounts:'帳戶、分類與債務',planning:'規劃與自動化',data:'同步、匯率與備份'};if(!titles[key])return;$('#settingsHome').hidden=true;$('#settingsDetail').hidden=false;document.querySelectorAll('.settings-page').forEach(page=>page.hidden=page.dataset.settingsPage!==key);$('#settingsPageTitle').textContent=titles[key];$('#setSheet').scrollTop=0;}
 function settingsBack(){$('#settingsHome').hidden=false;$('#settingsDetail').hidden=true;document.querySelectorAll('.settings-page').forEach(page=>page.hidden=true);$('#setSheet').scrollTop=0;}
 function closeSet(){$('#setSheet').classList.remove('open');syncMask();}
@@ -2667,8 +2668,11 @@ function walletForecast(now=new Date()){
  for(const row of rows){rem+=row.income-row.expense;row.rem=rem;if(rem<low)low=rem;if(!first&&rem<0)first=row.date;}
  return {opening,rem,low,first,rows,tot,missing:[...missing],warnings:[...warnings],end};
 }
+function toggleWalletForecast(on){Store.set('showWalletForecast',Boolean(on));renderWalletForecast();}
 function renderWalletForecast(){
  const el=$('#walletForecast');if(!el)return;
+ const show=Store.get('showWalletForecast',true)!==false;
+ el.hidden=!show;if(!show){el.replaceChildren();return;}
  const f=walletForecast(),n=v=>(v<0?'−':'')+'NT$'+fmtN(Math.abs(v)),fdate=d=>cardDateLabel(d);
  const complete=!f.missing.length;
  const lines=f.rows.map(x=>'<li><b>'+fdate(x.date)+'</b> '+x.items.map(i=>noticeEsc(i.label)+(i.overdue?'（逾期）':'')+' '+(i.value>0?'+':'')+n(i.value)).join('、')+'<br><span>日終 '+n(x.rem)+'</span></li>').join('');
